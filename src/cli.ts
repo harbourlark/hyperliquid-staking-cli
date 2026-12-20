@@ -1,0 +1,240 @@
+#!/usr/bin/env node
+import { writeFileSync } from 'node:fs';
+import {
+  calculateYieldProjection,
+  executeStakingAction,
+  getGovernanceVotes,
+  getValidatorProfile,
+  getValidatorsReport,
+  getWalletHistoryReport,
+  getWalletRewardsReport,
+  getWalletStakingStatus
+} from './client.js';
+import {
+  formatActionPreview,
+  formatHistoryReport,
+  formatRewardsReport,
+  formatValidatorProfile,
+  formatValidatorsTable,
+  formatVotes,
+  formatWalletStatus,
+  formatYieldProjection,
+  rewardsToCsv
+} from './format.js';
+import type { StatsPeriod, ValidatorSortField } from './types.js';
+
+interface ParsedArgs {
+  command: string;
+  positionals: string[];
+  flags: Record<string, string | boolean>;
+}
+
+function parseArgs(argv: string[]): ParsedArgs {
+  const args = argv.slice(2);
+  const positionals: string[] = [];
+  const flags: Record<string, string | boolean> = {};
+
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i];
+    if (token.startsWith('--')) {
+      const eq = token.indexOf('=');
+      if (eq !== -1) {
+        flags[token.slice(2, eq)] = token.slice(eq + 1);
+      } else {
+        const key = token.slice(2);
+        const next = args[i + 1];
+        if (next && !next.startsWith('--')) {
+          flags[key] = next;
+          i += 1;
+        } else {
+          flags[key] = true;
+        }
+      }
+    } else if (token === '-h') {
+      flags.help = true;
+    } else {
+      positionals.push(token);
+    }
+  }
+
+  return {
+    command: positionals[0] ?? 'help',
+    positionals: positionals.slice(1),
+    flags
+  };
+}
+
+function flagStr(flags: Record<string, string | boolean>, key: string): string | undefined {
+  const v = flags[key];
+  return typeof v === 'string' ? v : undefined;
+}
+
+function flagNum(flags: Record<string, string | boolean>, key: string): number | undefined {
+  const s = flagStr(flags, key);
+  if (s === undefined) return undefined;
+  const n = Number(s);
+  if (!Number.isFinite(n)) {
+    throw new Error(`Invalid numeric value for --${key}: "${s}"`);
+  }
+  return n;
+}
+
+function flagBool(flags: Record<string, string | boolean>, key: string): boolean {
+  return flags[key] === true || flags[key] === 'true';
+}
+
+function parsePeriod(raw?: string): StatsPeriod {
+  if (!raw || raw === 'month') return 'month';
+  if (raw === 'day' || raw === 'week') return raw;
+  throw new Error(`Invalid --period "${raw}". Use day, week, or month.`);
+}
+
+function parseSort(raw?: string): ValidatorSortField {
+  if (!raw || raw === 'stake') return 'stake';
+  if (raw === 'apr' || raw === 'commission' || raw === 'uptime') return raw;
+  throw new Error(`Invalid --sort "${raw}". Use stake, apr, commission, or uptime.`);
+}
+
+const HELP_TEXT = `hl-stake - Hyperliquid HYPE staking and validator CLI (powered by @siebly/hyperliquid-api)
+
+Usage:
+  hl-stake validators [--sort stake|apr|commission|uptime] [--period day|week|month] [--limit 15] [--all] [--testnet] [--json]
+  hl-stake validator <address-or-name> [--period day|week|month] [--testnet] [--json]
+  hl-stake status <wallet-0x> [--period day|week|month] [--testnet] [--json]
+  hl-stake rewards <wallet-0x> [--limit 15] [--days <n>] [--csv <file>] [--testnet] [--json]
+  hl-stake history <wallet-0x> [--limit 20] [--testnet] [--json]
+  hl-stake yield --amount <hype> [--validator <address-or-name>] [--period day|week|month] [--testnet] [--json]
+  hl-stake votes [--testnet] [--json]
+
+Write commands (dry-run by default; pass --live with HL_PRIVATE_KEY to broadcast):
+  hl-stake deposit --amount <hype> [--live] [--testnet] [--json]
+  hl-stake withdraw --amount <hype> [--live] [--testnet] [--json]
+  hl-stake delegate --validator <address-or-name> --amount <hype> [--live] [--testnet] [--json]
+  hl-stake undelegate --validator <address-or-name> --amount <hype> [--live] [--testnet] [--json]
+`;
+
+async function main(): Promise<void> {
+  const { command, positionals, flags } = parseArgs(process.argv);
+  if (command === 'help' || flagBool(flags, 'help')) {
+    console.log(HELP_TEXT);
+    return;
+  }
+
+  const testnet = flagBool(flags, 'testnet');
+  const json = flagBool(flags, 'json');
+
+  switch (command) {
+    case 'validators': {
+      const report = await getValidatorsReport({
+        testnet,
+        period: parsePeriod(flagStr(flags, 'period')),
+        sortBy: parseSort(flagStr(flags, 'sort')),
+        activeOnly: !flagBool(flags, 'all'),
+        limit: flagNum(flags, 'limit') ?? 15
+      });
+      console.log(json ? JSON.stringify(report, null, 2) : formatValidatorsTable(report));
+      return;
+    }
+
+    case 'validator': {
+      const query = positionals[0] ?? flagStr(flags, 'validator');
+      if (!query) throw new Error('Usage: hl-stake validator <address-or-name>');
+      const res = await getValidatorProfile(query, {
+        testnet,
+        period: parsePeriod(flagStr(flags, 'period'))
+      });
+      console.log(
+        json ? JSON.stringify(res, null, 2) : formatValidatorProfile(res.network, res.hypePriceUsd, res.validator)
+      );
+      return;
+    }
+
+    case 'status': {
+      const wallet = positionals[0] ?? flagStr(flags, 'wallet');
+      if (!wallet) throw new Error('Usage: hl-stake status <wallet-0x>');
+      const status = await getWalletStakingStatus(wallet, {
+        testnet,
+        period: parsePeriod(flagStr(flags, 'period'))
+      });
+      console.log(json ? JSON.stringify(status, null, 2) : formatWalletStatus(status));
+      return;
+    }
+
+    case 'rewards': {
+      const wallet = positionals[0] ?? flagStr(flags, 'wallet');
+      if (!wallet) throw new Error('Usage: hl-stake rewards <wallet-0x>');
+      const csvPath = flagStr(flags, 'csv');
+      const report = await getWalletRewardsReport(wallet, {
+        testnet,
+        limit: csvPath ? 0 : (flagNum(flags, 'limit') ?? 15),
+        days: flagNum(flags, 'days')
+      });
+      if (csvPath) {
+        writeFileSync(csvPath, rewardsToCsv(report.recent), 'utf8');
+        console.log(`Exported ${report.recent.length} staking reward rows to ${csvPath}`);
+        return;
+      }
+      console.log(json ? JSON.stringify(report, null, 2) : formatRewardsReport(report));
+      return;
+    }
+
+    case 'history': {
+      const wallet = positionals[0] ?? flagStr(flags, 'wallet');
+      if (!wallet) throw new Error('Usage: hl-stake history <wallet-0x>');
+      const report = await getWalletHistoryReport(wallet, {
+        testnet,
+        limit: flagNum(flags, 'limit') ?? 20
+      });
+      console.log(json ? JSON.stringify(report, null, 2) : formatHistoryReport(report));
+      return;
+    }
+
+    case 'yield': {
+      const amount = flagNum(flags, 'amount') ?? (positionals[0] ? Number(positionals[0]) : undefined);
+      if (!amount || !Number.isFinite(amount)) {
+        throw new Error('Usage: hl-stake yield --amount <hype> [--validator <address-or-name>]');
+      }
+      const projection = await calculateYieldProjection(amount, {
+        testnet,
+        validatorQuery: flagStr(flags, 'validator'),
+        period: parsePeriod(flagStr(flags, 'period'))
+      });
+      console.log(json ? JSON.stringify(projection, null, 2) : formatYieldProjection(projection));
+      return;
+    }
+
+    case 'votes': {
+      const res = await getGovernanceVotes({ testnet });
+      console.log(json ? JSON.stringify(res, null, 2) : formatVotes(res.network, res.votes));
+      return;
+    }
+
+    case 'deposit':
+    case 'withdraw':
+    case 'delegate':
+    case 'undelegate': {
+      const amount = flagStr(flags, 'amount');
+      if (!amount) {
+        throw new Error(`Usage: hl-stake ${command} --amount <hype> [--validator <address-or-name>] [--live]`);
+      }
+      const preview = await executeStakingAction({
+        action: command,
+        amount,
+        validatorQuery: flagStr(flags, 'validator'),
+        live: flagBool(flags, 'live'),
+        testnet
+      });
+      console.log(json ? JSON.stringify(preview, null, 2) : formatActionPreview(preview));
+      return;
+    }
+
+    default:
+      throw new Error(`Unknown command "${command}". Run "hl-stake --help" for usage.`);
+  }
+}
+
+main().catch((err: unknown) => {
+  const msg = err instanceof Error ? err.message : String(err);
+  console.error(`Error: ${msg}`);
+  process.exitCode = 1;
+});
