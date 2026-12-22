@@ -38,7 +38,38 @@ export {
   rewardsToCsv
 } from './format.js';
 
+export { auditStakingWallets, getValidatorRankReport } from './audit.js';
+
+export {
+  aggregateAudit,
+  auditExportRows,
+  buildFeeDiscountTiers,
+  classifyFeeDiscount,
+  grossAprPct,
+  parseAddressList,
+  parseRankSort,
+  rankExportRows,
+  resolveExportFormat,
+  screenValidators,
+  serialiseExport,
+  tierName,
+  toCsv,
+  toJsonl
+} from './screening.js';
+
+export { formatAuditReport, formatRankReport } from './screening-format.js';
+
 export type {
+  AuditReport,
+  AuditValidatorRow,
+  AuditWalletRow,
+  ExportFormat,
+  FeeDiscountTier,
+  RankFilters,
+  RankReport,
+  RankSortField,
+  ScreenedValidator,
+
   GovernanceVoteRow,
   HistoryRow,
   NetworkOptions,

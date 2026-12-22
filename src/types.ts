@@ -161,3 +161,112 @@ export interface StakingActionPreview {
   note: string;
   response?: unknown;
 }
+
+export type RankSortField = 'net-apr' | 'apr' | 'commission' | 'uptime' | 'stake' | 'share';
+export type ExportFormat = 'csv' | 'json' | 'jsonl';
+
+export interface StakingDiscountTierWire {
+  bpsOfMaxSupply: string;
+  discount: string;
+}
+
+export interface FeeDiscountTier {
+  tier: string;
+  minHypeExclusive: number;
+  discountPct: number;
+}
+
+export interface RankFilters {
+  maxCommissionPct?: number;
+  minUptimePct?: number;
+  minSharePct?: number;
+  activeOnly?: boolean;
+  limit?: number;
+}
+
+export interface ScreenedValidator extends RankedValidator {
+  netAprPct: number;
+  grossAprPct: number;
+  netApyPct: number;
+}
+
+export interface RankReport {
+  network: 'mainnet' | 'testnet';
+  hypePriceUsd: number;
+  totalValidators: number;
+  activeValidators: number;
+  jailedValidators: number;
+  totalStakedHype: number;
+  totalStakedUsd: number;
+  period: StatsPeriod;
+  sortBy: RankSortField;
+  filters: {
+    maxCommissionPct: number | null;
+    minUptimePct: number | null;
+    minSharePct: number | null;
+    activeOnly: boolean;
+  };
+  matchedValidators: number;
+  validators: ScreenedValidator[];
+}
+
+export interface AuditWalletRow {
+  wallet: string;
+  ok: boolean;
+  error?: string;
+  delegatedHype: number;
+  undelegatedHype: number;
+  pendingWithdrawalHype: number;
+  nPendingWithdrawals: number;
+  totalStakingHype: number;
+  totalStakingUsd: number;
+  stakedForDiscountHype: number;
+  estimatedTier: string;
+  estimatedDiscountPct: number;
+  nextTier: string | null;
+  hypeToNextTier: number | null;
+  activeDiscountPct: number | null;
+  activeDiscountTier: string | null;
+  linkedStakingUser: string | null;
+  linkedTradingUser: string | null;
+  weightedAprPct: number;
+  estimatedAnnualHype: number;
+  validatorCount: number;
+  topValidator: string | null;
+  topValidatorSharePct: number;
+}
+
+export interface AuditValidatorRow {
+  validator: string;
+  validatorName: string;
+  delegatedHype: number;
+  sharePct: number;
+  walletCount: number;
+}
+
+export interface AuditReport {
+  network: 'mainnet' | 'testnet';
+  hypePriceUsd: number;
+  period: StatsPeriod;
+  walletCount: number;
+  totals: {
+    delegatedHype: number;
+    undelegatedHype: number;
+    pendingWithdrawalHype: number;
+    totalStakingHype: number;
+    totalStakingUsd: number;
+    weightedAprPct: number;
+    estimatedAnnualHype: number;
+    estimatedAnnualUsd: number;
+  };
+  wallets: AuditWalletRow[];
+  validators: AuditValidatorRow[];
+  concentration: {
+    validatorCount: number;
+    topValidator: string | null;
+    topValidatorSharePct: number;
+    topThreeSharePct: number;
+    herfindahlIndex: number;
+  };
+  feeDiscountTiers: FeeDiscountTier[];
+}

@@ -1,5 +1,17 @@
 #!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
+import { auditStakingWallets, getValidatorRankReport } from './audit.js';
+import {
+  AUDIT_EXPORT_COLUMNS,
+  RANK_EXPORT_COLUMNS,
+  auditExportRows,
+  parseAddressList,
+  parseRankSort,
+  rankExportRows,
+  resolveExportFormat,
+  serialiseExport
+} from './screening.js';
+import { formatAuditReport, formatRankReport } from './screening-format.js';
 import {
   calculateYieldProjection,
   executeStakingAction,
@@ -99,6 +111,8 @@ const HELP_TEXT = `hl-stake - Hyperliquid HYPE staking and validator CLI (powere
 
 Usage:
   hl-stake validators [--sort stake|apr|commission|uptime] [--period day|week|month] [--limit 15] [--all] [--testnet] [--json]
+  hl-stake rank [--sort net-apr|apr|commission|uptime|stake|share] [--max-commission <pct>] [--min-uptime <pct>] [--min-share <pct>] [--active-only] [--all] [--limit 15] [--period day|week|month] [--out <file>] [--format csv|json|jsonl] [--testnet] [--json]
+  hl-stake audit <wallet-0x> [<wallet-0x> ...] [--addresses 0x...,0x...] [--period day|week|month] [--out <file>] [--format csv|json|jsonl] [--testnet] [--json]
   hl-stake validator <address-or-name> [--period day|week|month] [--testnet] [--json]
   hl-stake status <wallet-0x> [--period day|week|month] [--testnet] [--json]
   hl-stake rewards <wallet-0x> [--limit 15] [--days <n>] [--csv <file>] [--testnet] [--json]
@@ -133,6 +147,53 @@ async function main(): Promise<void> {
         limit: flagNum(flags, 'limit') ?? 15
       });
       console.log(json ? JSON.stringify(report, null, 2) : formatValidatorsTable(report));
+      return;
+    }
+
+    case 'rank': {
+      if (flags.format !== undefined && flagStr(flags, 'out') === undefined) {
+        throw new Error('--format requires --out <file>.');
+      }
+      const report = await getValidatorRankReport({
+        testnet,
+        period: parsePeriod(flagStr(flags, 'period')),
+        sortBy: parseRankSort(flagStr(flags, 'sort')),
+        filters: {
+          maxCommissionPct: flagNum(flags, 'max-commission'),
+          minUptimePct: flagNum(flags, 'min-uptime'),
+          minSharePct: flagNum(flags, 'min-share'),
+          activeOnly: flagBool(flags, 'all') ? false : true,
+          limit: flagNum(flags, 'limit') ?? 15
+        }
+      });
+      const outPath = flagStr(flags, 'out');
+      if (outPath) {
+        const format = resolveExportFormat(outPath, flagStr(flags, 'format'));
+        writeFileSync(outPath, serialiseExport(format, rankExportRows(report), RANK_EXPORT_COLUMNS, report), 'utf8');
+        console.log(`Exported ${report.validators.length} validator rows to ${outPath} (${format})`);
+        return;
+      }
+      console.log(json ? JSON.stringify(report, null, 2) : formatRankReport(report));
+      return;
+    }
+
+    case 'audit': {
+      if (flags.format !== undefined && flagStr(flags, 'out') === undefined) {
+        throw new Error('--format requires --out <file>.');
+      }
+      const addresses = parseAddressList([...positionals, flagStr(flags, 'addresses'), flagStr(flags, 'wallet')]);
+      const report = await auditStakingWallets(addresses, {
+        testnet,
+        period: parsePeriod(flagStr(flags, 'period'))
+      });
+      const outPath = flagStr(flags, 'out');
+      if (outPath) {
+        const format = resolveExportFormat(outPath, flagStr(flags, 'format'));
+        writeFileSync(outPath, serialiseExport(format, auditExportRows(report), AUDIT_EXPORT_COLUMNS, report), 'utf8');
+        console.log(`Exported ${report.wallets.length} wallet rows to ${outPath} (${format})`);
+        return;
+      }
+      console.log(json ? JSON.stringify(report, null, 2) : formatAuditReport(report));
       return;
     }
 
