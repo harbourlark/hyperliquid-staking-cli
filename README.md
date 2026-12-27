@@ -25,6 +25,19 @@ All read commands work without an API key or private key on both mainnet and `--
 
 Requires Node.js 20 or later.
 
+From npm, with Node.js 20 or newer:
+
+```bash
+# Run without installing
+npx --yes hyperliquid-staking-cli --help
+
+# Or install globally, which adds the hl-stake command
+npm install -g hyperliquid-staking-cli
+hl-stake --help
+```
+
+Or from a clone of this repository:
+
 ```bash
 git clone https://github.com/harbourlark/hyperliquid-staking-cli.git
 cd hyperliquid-staking-cli
