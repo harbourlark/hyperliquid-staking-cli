@@ -340,7 +340,7 @@ async function main(): Promise<void> {
               console.log(JSON.stringify(event));
             } else if (event.event === 'initial' && event.snapshot) {
               console.log(event.time + ' Monitoring ' + event.snapshot.validators.length +
-                ' validators and ' + event.snapshot.wallets.length + ' + (event.snapshot.wallets.length === 1 ? ' wallet on ' : ' wallets on ') + ' + event.network + '.');
+                ' validators and ' + event.snapshot.wallets.length + (event.snapshot.wallets.length === 1 ? ' wallet on ' : ' wallets on ') + event.network + '.');
             } else if (event.event === 'error') {
               console.error(event.time + ' Error: ' + event.error);
             } else {
