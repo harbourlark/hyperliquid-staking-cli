@@ -103,6 +103,23 @@ Add `--json` to any command for machine-readable output.
 
 CSV and JSONL exports write one row per validator for `rank` and one row per wallet for `audit`. JSON exports write the full report.
 
+## Monitor staking changes
+
+```bash
+# Watch validators and a wallet every minute, saving events as JSONL
+hl-stake watch 0x000000000056f99d36b6f2e0c51fd41496bbacb8 --interval 60 --out staking-events.jsonl
+
+# Report only changes concerning these wallets and their validators
+hl-stake watch --addresses 0x000000000056f99d36b6f2e0c51fd41496bbacb8 --count 5 --relevant-only --json
+
+# Open a local browser dashboard at http://127.0.0.1:3000
+hl-stake dashboard 0x000000000056f99d36b6f2e0c51fd41496bbacb8 --port 3000
+```
+
+`watch` polls public staking data and reports validator status and commission changes, delegation changes and unlocks, withdrawals and new rewards. The first event contains the initial snapshot. Use `--warnings-only` to report only jailed or inactive validators, removed validators and commission increases. A failed poll is recorded as an error and monitoring continues; the next successful poll is compared with the last successful snapshot. Press Ctrl+C to stop. With no wallets, both commands monitor validators only.
+
+`dashboard` listens only on localhost. `/api/staking` returns the current snapshot and up to 100 recent changes as JSON, with a 15-second cache. Both commands are read-only. The library exports `watchStaking`, `captureStakingSnapshot`, `diffStakingSnapshots` and `startStakingDashboard`.
+
 ## Example output
 
 ```text

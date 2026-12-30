@@ -34,6 +34,7 @@ import {
   rewardsToCsv
 } from './format.js';
 import type { StatsPeriod, ValidatorSortField } from './types.js';
+import { startStakingDashboard, watchStaking } from './monitor.js';
 
 interface ParsedArgs {
   command: string;
@@ -118,6 +119,8 @@ Usage:
   hl-stake rewards <wallet-0x> [--limit 15] [--days <n>] [--csv <file>] [--testnet] [--json]
   hl-stake history <wallet-0x> [--limit 20] [--testnet] [--json]
   hl-stake yield --amount <hype> [--validator <address-or-name>] [--period day|week|month] [--testnet] [--json]
+  hl-stake watch [wallet-0x ...] [--addresses 0x...,0x...] [--interval 60] [--count <n>] [--out <file.jsonl>] [--warnings-only] [--relevant-only] [--testnet] [--json]
+  hl-stake dashboard [wallet-0x ...] [--addresses 0x...,0x...] [--port 3000] [--testnet] [--json]
   hl-stake votes [--testnet] [--json]
 
 Write commands (dry-run by default; pass --live with HL_PRIVATE_KEY to broadcast):
@@ -286,6 +289,71 @@ async function main(): Promise<void> {
         testnet
       });
       console.log(json ? JSON.stringify(preview, null, 2) : formatActionPreview(preview));
+      return;
+    }
+
+    case 'watch':
+    case 'dashboard': {
+      const allowed = new Set([
+        'testnet', 'json', 'addresses',
+        ...(command === 'watch'
+          ? ['interval', 'count', 'out', 'warnings-only', 'relevant-only']
+          : ['port'])
+      ]);
+      for (const key of Object.keys(flags)) {
+        if (!allowed.has(key)) throw new Error('--' + key + ' does not apply to ' + command + '.');
+      }
+      const wallets = [...positionals];
+      if (flags.addresses !== undefined) {
+        const raw = flagStr(flags, 'addresses');
+        if (!raw) throw new Error('--addresses requires a comma-separated list of wallets.');
+        wallets.push(...raw.split(','));
+      }
+      for (const key of ['interval', 'count', 'port', 'out']) {
+        if (flags[key] !== undefined && typeof flags[key] !== 'string') {
+          throw new Error('--' + key + ' requires a value.');
+        }
+      }
+      if (command === 'dashboard') {
+        const { url } = await startStakingDashboard({
+          testnet, wallets, port: flagNum(flags, 'port') ?? 3000
+        });
+        console.log(json ? JSON.stringify({ url }) : 'Hyperliquid staking dashboard: ' + url);
+        return;
+      }
+      const controller = new AbortController();
+      const stop = () => controller.abort();
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+      try {
+        await watchStaking({
+          testnet,
+          wallets,
+          intervalSeconds: flagNum(flags, 'interval') ?? 60,
+          count: flagNum(flags, 'count'),
+          out: flagStr(flags, 'out'),
+          warningsOnly: flagBool(flags, 'warnings-only'),
+          relevantOnly: flagBool(flags, 'relevant-only'),
+          signal: controller.signal,
+          onEvent(event) {
+            if (json) {
+              console.log(JSON.stringify(event));
+            } else if (event.event === 'initial' && event.snapshot) {
+              console.log(event.time + ' Monitoring ' + event.snapshot.validators.length +
+                ' validators and ' + event.snapshot.wallets.length + ' + (event.snapshot.wallets.length === 1 ? ' wallet on ' : ' wallets on ') + ' + event.network + '.');
+            } else if (event.event === 'error') {
+              console.error(event.time + ' Error: ' + event.error);
+            } else {
+              for (const c of event.changes ?? []) {
+                console.log(event.time + ' [' + c.severity + '] ' + c.subject + ': ' + c.message);
+              }
+            }
+          }
+        });
+      } finally {
+        process.removeListener('SIGINT', stop);
+        process.removeListener('SIGTERM', stop);
+      }
       return;
     }
 
