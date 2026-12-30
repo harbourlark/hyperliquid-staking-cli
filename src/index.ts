@@ -88,3 +88,5 @@ export type {
 } from './types.js';
 
 export * from './monitor.js';
+
+export * from './rewards-report.js';

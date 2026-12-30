@@ -35,6 +35,7 @@ import {
 } from './format.js';
 import type { StatsPeriod, ValidatorSortField } from './types.js';
 import { startStakingDashboard, watchStaking } from './monitor.js';
+import { REWARDS_REPORT_USAGE, runRewardsReport } from './rewards-report-cli.js';
 
 interface ParsedArgs {
   command: string;
@@ -117,6 +118,7 @@ Usage:
   hl-stake validator <address-or-name> [--period day|week|month] [--testnet] [--json]
   hl-stake status <wallet-0x> [--period day|week|month] [--testnet] [--json]
   hl-stake rewards <wallet-0x> [--limit 15] [--days <n>] [--csv <file>] [--testnet] [--json]
+${REWARDS_REPORT_USAGE}
   hl-stake history <wallet-0x> [--limit 20] [--testnet] [--json]
   hl-stake yield --amount <hype> [--validator <address-or-name>] [--period day|week|month] [--testnet] [--json]
   hl-stake watch [wallet-0x ...] [--addresses 0x...,0x...] [--interval 60] [--count <n>] [--out <file.jsonl>] [--warnings-only] [--relevant-only] [--testnet] [--json]
@@ -241,6 +243,10 @@ async function main(): Promise<void> {
       console.log(json ? JSON.stringify(report, null, 2) : formatRewardsReport(report));
       return;
     }
+
+    case 'rewards-report':
+      await runRewardsReport(positionals, flags);
+      return;
 
     case 'history': {
       const wallet = positionals[0] ?? flagStr(flags, 'wallet');

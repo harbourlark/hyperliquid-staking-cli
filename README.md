@@ -120,6 +120,18 @@ hl-stake dashboard 0x000000000056f99d36b6f2e0c51fd41496bbacb8 --port 3000
 
 `dashboard` listens only on localhost. `/api/staking` returns the current snapshot and up to 100 recent changes as JSON, with a 15-second cache. Both commands are read-only. The library exports `watchStaking`, `captureStakingSnapshot`, `diffStakingSnapshots` and `startStakingDashboard`.
 
+## Combined staking reward reports
+
+Combine staking rewards from several public wallets and group them by UTC day, week or month, or by wallet or reward source. Weeks start on Monday. Both `--from` and `--to` include the whole UTC date.
+
+```sh
+hl-stake rewards-report 0xa23b4556090260828ff3f939d2dbdd4f318b5f1f --group-by month --json
+hl-stake rewards-report --wallets-file wallets.txt --group-by week --from 2026-01-01 --to 2026-03-31 --fill-gaps --out rewards.csv
+hl-stake rewards-report --addresses 0xa23b4556090260828ff3f939d2dbdd4f318b5f1f --group-by source
+```
+
+A wallet file contains one or more addresses per line; text after `#` is a comment. The command accepts up to 50 wallets and removes duplicate addresses. `--fill-gaps` adds zero rows for periods without recorded rewards. If any wallet request fails, the command exits with an error instead of exporting an incomplete report. CSV and JSONL exports contain the grouped rows, while JSON also includes per-wallet totals. USD values use the current HYPE price, not the price when each reward was paid. The report covers the reward history returned by Hyperliquid.
+
 ## Example output
 
 ```text
@@ -281,6 +293,7 @@ console.log(screened.validators[0].name, screened.validators[0].netAprPct, audit
 | `validator <query>` | `--period day\|week\|month`, `--testnet`, `--json` | `getValidatorSummaries` |
 | `status <wallet>` | `--period day\|week\|month`, `--testnet`, `--json` | `getStakingSummary`, `getStakingDelegations` |
 | `rewards <wallet>` | `--limit`, `--days`, `--csv <file>`, `--testnet`, `--json` | `getStakingRewards` |
+| `rewards-report <wallet> ...` | `--addresses`, `--wallets-file`, `--group-by`, `--from`, `--to`, `--source`, `--fill-gaps`, `--out`, `--format`, `--testnet`, `--json` | `getStakingRewards`, `getAllMids` |
 | `history <wallet>` | `--limit`, `--testnet`, `--json` | `getStakingHistory` |
 | `yield` | `--amount <hype>`, `--validator <query>`, `--period`, `--testnet`, `--json` | `getValidatorSummaries` |
 | `votes` | `--testnet`, `--json` | `getValidatorL1Votes` |
